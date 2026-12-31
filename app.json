@@ -4,7 +4,7 @@
     "slug": "qot-mobile",
     "owner": "nsacent",
     "scheme": "qot",
-    "version": "1.0.15",
+    "version": "1.0.16",
     "orientation": "portrait",
     "icon": "./assets/icon-qot.png",
     "userInterfaceStyle": "light",
@@ -14,7 +14,7 @@
       "usesAppleSignIn": true,
       "appleTeamId": "QBH63MW63U",
       "bundleIdentifier": "ug.qot.mobile",
-      "buildNumber": "22",
+      "buildNumber": "23",
       "associatedDomains": [
         "applinks:qot.ug"
       ],
@@ -27,7 +27,7 @@
       }
     },
     "android": {
-      "versionCode": 19,
+      "versionCode": 20,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon-qot.png",

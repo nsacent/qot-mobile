@@ -59,7 +59,11 @@ const NotificationsCenter = ({ navigation }) => {
     const [actionError, setActionError] = useState('');
 
     const pushDetails = useMemo(() => {
-        if (pushStatus === 'registered') return { icon: 'smartphone', title: 'Device alerts enabled', detail: 'QOT updates can reach you when the app is closed.', color: '#176B44', background: '#E9F8EF' };
+        if (pushStatus === 'registered') return { icon: 'smartphone', title: 'Device alerts enabled', detail: 'QOT updates can reach you when the app is closed. Tap to check again.', color: '#176B44', background: '#E9F8EF' };
+        if (pushStatus === 'registered_quiet') return { icon: 'volume-x', title: 'Device alerts may be quiet', detail: 'Your phone may hide pop-ups or sound. Tap to review phone settings.', color: '#9A5B00', background: '#FFF3DC' };
+        if (pushStatus === 'registered_temporary') return { icon: 'clock', title: 'Device alerts temporarily allowed', detail: 'iOS has allowed alerts for a limited time. Tap to check again.', color: '#9A5B00', background: '#FFF3DC' };
+        if (pushStatus === 'channel_blocked') return { icon: 'bell-off', title: 'QOT updates are blocked', detail: 'Turn on the QOT updates notification category in phone settings.', color: COLORS.danger, background: '#FEF2F2' };
+        if (pushStatus === 'permission_required') return { icon: 'bell', title: 'Allow device alerts', detail: 'Tap to allow QOT updates on this phone.', color: COLORS.primary, background: '#FFF7ED' };
         if (pushStatus === 'registering') return { icon: 'loader', title: 'Enabling device alerts…', detail: 'Connecting this phone securely.', color: COLORS.primary, background: '#FFF7ED' };
         if (pushStatus === 'development_build_required') return { icon: 'tool', title: 'Ready for the installed app', detail: 'Remote push starts automatically in the development or release build.', color: '#9A5B00', background: '#FFF3DC' };
         if (pushStatus === 'permission_denied') return { icon: 'bell-off', title: 'Device alerts are disabled', detail: 'Open phone settings to allow QOT notifications.', color: COLORS.danger, background: '#FEF2F2' };
@@ -172,9 +176,9 @@ const NotificationsCenter = ({ navigation }) => {
                                 </View>
                             </View>
                             <TouchableOpacity
-                                disabled={pushStatus === 'registered' || pushStatus === 'registering' || pushStatus === 'development_build_required'}
+                                disabled={pushStatus === 'registering' || pushStatus === 'development_build_required'}
                                 onPress={() => {
-                                    if (pushStatus === 'permission_denied') Linking.openSettings();
+                                    if (['permission_denied', 'channel_blocked', 'registered_quiet'].includes(pushStatus)) Linking.openSettings().catch(() => setActionError('Open phone settings to allow QOT notifications.'));
                                     else enablePushNotifications().catch((requestError) => setActionError(requestError.message || 'Device alerts could not be enabled.'));
                                 }}
                                 style={{ minHeight: 62, borderRadius: 13, padding: 11, backgroundColor: pushDetails.background, marginTop: 9, flexDirection: 'row', alignItems: 'center' }}
@@ -186,7 +190,7 @@ const NotificationsCenter = ({ navigation }) => {
                                     <Text style={[FONTS.fontSm, FONTS.fontTitle, { color: colors.title }]}>{pushDetails.title}</Text>
                                     <Text style={[FONTS.fontXs, { color: colors.text, lineHeight: 16, marginTop: 2 }]}>{pushDetails.detail}</Text>
                                 </View>
-                                {!['registered', 'registering', 'development_build_required'].includes(pushStatus) && <FeatherIcon name="chevron-right" size={17} color={pushDetails.color} />}
+                                {!['registering', 'development_build_required'].includes(pushStatus) && <FeatherIcon name="chevron-right" size={17} color={pushDetails.color} />}
                             </TouchableOpacity>
                         </View>
 

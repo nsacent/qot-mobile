@@ -1,7 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
     ActivityIndicator,
-    AppState,
     Linking,
     SafeAreaView,
     ScrollView,
@@ -55,15 +54,33 @@ const pushDetails = (status) => {
         detail: 'QOT can alert this phone about messages and important updates.',
         color: '#18864B',
         background: '#EAF8F0',
-        action: 'Enabled',
+        action: 'Check again',
     };
-    if (status === 'permission_denied') return {
+    if (status === 'permission_denied' || status === 'channel_blocked') return {
         icon: 'bell-off',
         title: 'Device alerts are blocked',
-        detail: 'Open your phone settings and allow notifications for QOT.',
+        detail: status === 'channel_blocked'
+            ? 'Turn on the QOT updates notification category in your phone settings.'
+            : 'Open your phone settings and allow notifications for QOT.',
         color: '#B42318',
         background: '#FFF0F0',
         action: 'Open settings',
+    };
+    if (status === 'registered_quiet') return {
+        icon: 'volume-x',
+        title: 'Device alerts may be quiet',
+        detail: 'Your phone may show QOT updates without a pop-up or sound. Review notification settings.',
+        color: '#A15C00',
+        background: '#FFF3D6',
+        action: 'Open settings',
+    };
+    if (status === 'registered_temporary') return {
+        icon: 'clock',
+        title: 'Device alerts are temporarily allowed',
+        detail: 'iOS has granted notification access for a limited time.',
+        color: '#A15C00',
+        background: '#FFF3D6',
+        action: 'Check again',
     };
     if (status === 'development_build_required') return {
         icon: 'smartphone',
@@ -121,16 +138,18 @@ const Notification = () => {
     const [success, setSuccess] = useState('');
     const devicePush = pushDetails(pushStatus);
 
-    useEffect(() => {
-        if (pushStatus !== 'permission_denied') return undefined;
-        const subscription = AppState.addEventListener('change', (state) => {
-            if (state === 'active') enablePushNotifications().catch(() => {});
-        });
-        return () => subscription.remove();
-    }, [enablePushNotifications, pushStatus]);
+    const checkDevicePush = async () => {
+        if (['registering', 'development_build_required', 'physical_device_required', 'project_not_configured'].includes(pushStatus)) return;
+        setError('');
+        try {
+            await enablePushNotifications();
+        } catch (requestError) {
+            setError(requestError.message || 'Device alerts could not be enabled.');
+        }
+    };
 
     const handleDevicePush = async () => {
-        if (pushStatus === 'permission_denied') {
+        if (['permission_denied', 'channel_blocked', 'registered_quiet'].includes(pushStatus)) {
             try {
                 await Linking.openSettings();
             } catch {
@@ -138,12 +157,7 @@ const Notification = () => {
             }
             return;
         }
-        if (['registered', 'registering', 'development_build_required', 'physical_device_required', 'project_not_configured'].includes(pushStatus)) return;
-        try {
-            await enablePushNotifications();
-        } catch (requestError) {
-            setError(requestError.message || 'Device alerts could not be enabled.');
-        }
+        await checkDevicePush();
     };
 
     const save = async () => {
@@ -183,6 +197,12 @@ const Notification = () => {
                             <Text style={[FONTS.fontXs, FONTS.fontTitle, { color: devicePush.color, fontSize: 9 }]}>{devicePush.action}</Text>
                         </View>
                     </TouchableOpacity>
+
+                    {['permission_denied', 'channel_blocked', 'registered_quiet'].includes(pushStatus) && (
+                        <TouchableOpacity onPress={checkDevicePush} style={{ alignSelf: 'flex-start', paddingVertical: 9, marginTop: -8, marginBottom: 8 }}>
+                            <Text style={[FONTS.fontSm, FONTS.fontTitle, { color: COLORS.primary }]}>Check device alerts again</Text>
+                        </TouchableOpacity>
+                    )}
 
                     {Boolean(error || success) && (
                         <View style={{ backgroundColor: error ? '#FDECEC' : '#EAF8F0', borderRadius: 11, padding: 12, marginBottom: 14, flexDirection: 'row' }}>

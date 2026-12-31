@@ -8,6 +8,7 @@ import React, {
     useState,
 } from 'react';
 import * as Notifications from 'expo-notifications';
+import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import {
     getNotifications,
@@ -16,7 +17,12 @@ import {
 } from '../api/account';
 import { buildChatSocketUrl, getChatSocketTicket, getChatThreads } from '../api/chats';
 import { useAuth } from './AuthContext';
-import { registerForPushNotifications } from '../services/pushNotifications';
+import { getSession } from '../api/session';
+import {
+    createPushRegistrationMonitor,
+    registerForPushNotifications,
+    resetPushNotificationRegistration,
+} from '../services/pushNotifications';
 
 const NotificationContext = createContext(null);
 
@@ -39,6 +45,7 @@ export const NotificationProvider = ({ children }) => {
     const [pushStatus, setPushStatus] = useState('idle');
     const [unreadMessageCount, setUnreadMessageCount] = useState(0);
     const mounted = useRef(true);
+    const pushMonitor = useRef(null);
 
     const refreshNotifications = useCallback(async (showLoading = false) => {
         if (!isAuthenticated) {
@@ -166,22 +173,57 @@ export const NotificationProvider = ({ children }) => {
     }, [isAuthenticated, refreshNotifications, refreshUnreadMessages]);
 
     const enablePushNotifications = useCallback(async (options = {}) => {
-        if (!isAuthenticated) return { status: 'signed_out' };
-        const silent = Boolean(options?.silent);
-        setPushStatus('registering');
-        try {
-            const result = await registerForPushNotifications({ userId: user?.id });
-            const resolvedStatus = result.status === 'already_registered'
-                ? 'registered'
-                : result.status;
-            if (mounted.current) setPushStatus(resolvedStatus);
-            return { ...result, status: resolvedStatus };
-        } catch (requestError) {
-            // Automatic background registration quietly retries later. Only a
-            // user-triggered attempt should show a device-alert error.
-            if (mounted.current) setPushStatus(silent ? 'idle' : 'error');
-            throw requestError;
+        const monitor = pushMonitor.current;
+        if (!isAuthenticated || monitor?.userId !== String(user?.id)) return { status: 'signed_out' };
+        return monitor.check({ manual: !options.silent, force: Boolean(options.force) });
+    }, [isAuthenticated, user?.id]);
+
+    useEffect(() => {
+        if (!isAuthenticated || !user?.id) {
+            resetPushNotificationRegistration({ signedOut: true });
+            setPushStatus('idle');
+            return undefined;
         }
+
+        const userId = String(user.id);
+        let active = true;
+        const isCurrent = () => active && mounted.current && String(getSession()?.user?.id || '') === userId;
+        const monitor = createPushRegistrationMonitor({
+            register: (options) => registerForPushNotifications({ userId, ...options }),
+            initialForeground: AppState.currentState === 'active',
+            onChecking: ({ manual }) => {
+                if (isCurrent()) setPushStatus((current) => (
+                    manual || ['idle', 'error'].includes(current) ? 'registering' : current
+                ));
+            },
+            onResult: (result) => {
+                if (isCurrent()) setPushStatus(result.status);
+            },
+            onError: () => {
+                if (isCurrent()) setPushStatus('error');
+            },
+        });
+        pushMonitor.current = { userId, ...monitor };
+        const appSubscription = AppState.addEventListener('change', (state) => {
+            monitor.setForeground(state === 'active');
+        });
+        const unsubscribeNetwork = NetInfo.addEventListener((state) => {
+            monitor.setOnline(state.isConnected !== false && state.isInternetReachable !== false);
+        });
+        const tokenSubscription = Notifications.addPushTokenListener(() => {
+            monitor.check({ force: true }).catch(() => {});
+        });
+        monitor.check().catch(() => {});
+
+        return () => {
+            active = false;
+            monitor.stop();
+            appSubscription.remove();
+            unsubscribeNetwork();
+            tokenSubscription.remove();
+            if (pushMonitor.current?.userId === userId) pushMonitor.current = null;
+            resetPushNotificationRegistration();
+        };
     }, [isAuthenticated, user?.id]);
 
     useEffect(() => {
@@ -191,23 +233,10 @@ export const NotificationProvider = ({ children }) => {
             refreshNotifications().catch(() => {});
             refreshUnreadMessages().catch(() => {});
         });
-        const tokenSubscription = Notifications.addPushTokenListener(() => {
-            enablePushNotifications({ silent: true }).catch(() => {});
-        });
-
         return () => {
             receivedSubscription.remove();
-            tokenSubscription.remove();
         };
-    }, [enablePushNotifications, isAuthenticated, refreshNotifications, refreshUnreadMessages]);
-
-    useEffect(() => {
-        if (!isAuthenticated) {
-            setPushStatus('idle');
-            return;
-        }
-        enablePushNotifications({ silent: true }).catch(() => {});
-    }, [enablePushNotifications, isAuthenticated, user?.id]);
+    }, [isAuthenticated, refreshNotifications, refreshUnreadMessages]);
 
     useEffect(() => {
         if (!isAuthenticated || !user?.is_verified) {

@@ -47,40 +47,64 @@ const parseResponse = async (response) => {
     return text || null;
 };
 
-let refreshPromise = null;
+let refreshState = null;
 
 const isInvalidRefreshResponse = (status) => (
     status === 400 || status === 401 || status === 403
 );
 
 const refreshAccessToken = async () => {
-    const refresh = getSession()?.tokens?.refresh;
+    const session = getSession();
+    const refresh = session?.tokens?.refresh;
+    const userId = String(session?.user?.id || '');
     if (!refresh) return null;
+    const isCurrentSession = () => (
+        String(getSession()?.user?.id || '') === userId
+        && getSession()?.tokens?.refresh === refresh
+    );
 
-    if (!refreshPromise) {
-        refreshPromise = (async () => {
+    if (refreshState?.refresh !== refresh || refreshState?.userId !== userId) {
+        const state = { refresh, userId, promise: null };
+        state.promise = (async () => {
             const deviceId = await getDeviceId().catch(() => '');
+            if (!isCurrentSession()) return null;
             let response;
+            let refreshTimeout;
+            const controller = new AbortController();
 
             try {
-                response = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-QOT-Platform': Platform.OS,
-                        ...(deviceId ? { 'X-QOT-Device-ID': deviceId } : {}),
-                    },
-                    body: JSON.stringify({ refresh }),
-                });
+                response = await Promise.race([
+                    fetch(`${API_BASE_URL}/auth/token/refresh/`, {
+                        method: 'POST',
+                        signal: controller.signal,
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-QOT-Platform': Platform.OS,
+                            ...(deviceId ? { 'X-QOT-Device-ID': deviceId } : {}),
+                        },
+                        body: JSON.stringify({ refresh }),
+                    }),
+                    new Promise((_, reject) => {
+                        refreshTimeout = setTimeout(() => {
+                            controller.abort();
+                            reject(new Error('Sign-in refresh timed out.'));
+                        }, 15000);
+                    }),
+                ]);
             } catch {
                 throw new ApiError(
                     'Could not reach QOT. Your sign-in is still saved; reconnect and try again.',
                     0,
                     null,
                 );
+            } finally {
+                clearTimeout(refreshTimeout);
             }
 
             const data = await parseResponse(response);
+            // A refresh that finishes after sign-out/account replacement must
+            // never replace or clear the newly active account's credentials.
+            if (!isCurrentSession()) return null;
 
             if (!response.ok || !data?.access) {
                 // A temporary outage must never sign the user out. Only a response
@@ -103,11 +127,12 @@ const refreshAccessToken = async () => {
             });
             return data.access;
         })().finally(() => {
-            refreshPromise = null;
+            if (refreshState === state) refreshState = null;
         });
+        refreshState = state;
     }
 
-    return refreshPromise;
+    return refreshState.promise;
 };
 
 export const apiRequest = async (path, options = {}) => {
@@ -116,11 +141,20 @@ export const apiRequest = async (path, options = {}) => {
         headers = {},
         authenticated = false,
         retry = true,
+        expectedUserId,
         ...requestOptions
     } = options;
 
+    const assertExpectedAccount = () => {
+        if (expectedUserId !== undefined
+            && String(getSession()?.user?.id || '') !== String(expectedUserId)) {
+            throw new ApiError('Your account changed. Please try again.', 0, null);
+        }
+    };
+    assertExpectedAccount();
     const session = getSession();
     const deviceId = await getDeviceId().catch(() => '');
+    assertExpectedAccount();
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
     const requestHeaders = {
         Accept: 'application/json',
@@ -154,7 +188,9 @@ export const apiRequest = async (path, options = {}) => {
     }
 
     if (response.status === 401 && authenticated && retry) {
+        assertExpectedAccount();
         const access = await refreshAccessToken();
+        assertExpectedAccount();
         if (access) {
             return apiRequest(path, { ...options, retry: false });
         }
