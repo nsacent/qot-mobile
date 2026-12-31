@@ -33,6 +33,15 @@
     }
   },
   "submit": {
+    "store-release": {
+      "ios": {
+        "ascAppId": "6801803137"
+      },
+      "android": {
+        "track": "production",
+        "releaseStatus": "completed"
+      }
+    },
     "production": {
       "ios": {
         "ascAppId": "6801803137"
