@@ -19,6 +19,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 
 const DEFAULTS = {
+    new_ads: true,
+    ad_activity: true,
     verification: true,
     messages: true,
     listing_approvals: true,
@@ -32,6 +34,8 @@ const DEFAULTS = {
 };
 
 const OPTIONS = [
+    ['new_ads', 'New ads', 'When a new ad is published on QOT'],
+    ['ad_activity', 'Activity on my ads', 'When people view, share or use your ad’s contact options'],
     ['messages', 'Messages & offers', 'New chats, price offers and offer decisions'],
     ['listing_approvals', 'Ad approvals', 'When QOT approves one of your ads'],
     ['listing_rejections', 'Ad rejections', 'When an ad needs your attention'],

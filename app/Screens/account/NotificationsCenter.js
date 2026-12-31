@@ -26,6 +26,8 @@ const titleCase = (value) => String(value || 'Update')
 const notificationTone = (type) => {
     if (type === 'message') return { icon: 'message-circle', background: '#FFF7ED', color: '#EA580C' };
     if (type === 'offer') return { icon: 'tag', background: '#FFF7ED', color: '#EA580C' };
+    if (type === 'listing_published') return { icon: 'tag', background: '#FFF7ED', color: '#EA580C' };
+    if (type === 'listing_engagement') return { icon: 'activity', background: '#E9F2FF', color: '#2457C5' };
     if (type === 'listing_approved') return { icon: 'check-circle', background: '#E9F8EF', color: '#176B44' };
     if (type === 'listing_rejected') return { icon: 'alert-triangle', background: '#FFF0F0', color: '#B42318' };
     if (type === 'listing_expired') return { icon: 'clock', background: '#FFF3DC', color: '#9A5B00' };

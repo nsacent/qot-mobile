@@ -25,7 +25,7 @@ import ReportAdModal from '../../components/ReportAdModal';
 import AdPhotoGallery from '../../components/AdPhotoGallery';
 import BuyerContactModal from '../../components/BuyerContactModal';
 import CachedImage from '../../components/CachedImage';
-import { getListing, getListingsPage, trackListingShare } from '../../api/marketplace';
+import { getListing, getListingsPage, trackListingEngagement, trackListingShare } from '../../api/marketplace';
 import { followSeller, getSeller, unfollowSeller } from '../../api/account';
 import { createChatThread, sendChatOffer } from '../../api/chats';
 import { formatDate, formatPrice, formatRelativeTime } from '../../utils/formatters';
@@ -153,7 +153,12 @@ const ItemDetails = ({ route, navigation }) => {
         if (!listing?.seller_phone) return;
         const openNumber = async (number) => {
             const target = `${scheme}:${number}`;
-            if (await Linking.canOpenURL(target)) await Linking.openURL(target);
+            if (await Linking.canOpenURL(target)) {
+                trackListingEngagement(listing.id, 'call').catch(() => {
+                    // Contacting the seller must not depend on activity tracking.
+                });
+                await Linking.openURL(target);
+            }
         };
         if (scheme === 'tel' && listing.seller_alternative_phone) {
             Alert.alert(

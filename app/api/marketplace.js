@@ -138,7 +138,12 @@ export const getListing = (id, { force = false } = {}) => cachedQuery({
 
 export const trackListingShare = (listingId) => apiRequest(
     `/listings/${listingId}/share/`,
-    { method: 'POST' },
+    { method: 'POST', authenticated: true },
+);
+
+export const trackListingEngagement = (listingId, kind) => apiRequest(
+    `/listings/${listingId}/engagement/`,
+    { method: 'POST', authenticated: true, body: { kind } },
 );
 
 export const reportListing = (listingId, { reason, description = '' }) => (
